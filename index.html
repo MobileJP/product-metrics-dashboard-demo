@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Product Metrics Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family:'Inter',system-ui,sans-serif; background:#f1f5f9; min-height:100vh;
+      background-image: radial-gradient(ellipse 60% 50% at 10% 0%,rgba(99,102,241,0.06) 0%,transparent 70%),
+        radial-gradient(ellipse 40% 40% at 90% 100%,rgba(16,185,129,0.04) 0%,transparent 70%); }
+
+    /* Tabs */
+    .tab-btn { transition:all 0.2s; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:7px; font-weight:600; font-size:13.5px; }
+    .tab-btn.active { background:linear-gradient(135deg,#4338ca,#6366f1); color:white; box-shadow:0 4px 14px rgba(79,70,229,0.38); }
+    .tab-btn:not(.active) { color:#64748b; }
+    .tab-btn:not(.active):hover { background:#f1f5f9; color:#334155; }
+    .tab-pane { display:none; }
+    .tab-pane.active { display:block; animation:fadeUp 0.22s ease; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+    /* Cards */
+    .card { background:white; border-radius:16px; padding:20px; border:1px solid rgba(15,23,42,0.06);
+      box-shadow:0 1px 2px rgba(0,0,0,0.04),0 4px 12px rgba(0,0,0,0.04),0 16px 32px rgba(0,0,0,0.03); }
+
+    /* KPI metric cards */
+    .metric-card { background:white; border-radius:14px; padding:18px; border:1px solid rgba(15,23,42,0.06);
+      box-shadow:0 1px 2px rgba(0,0,0,0.04),0 4px 12px rgba(0,0,0,0.04);
+      transition:transform 0.2s,box-shadow 0.2s; position:relative; overflow:hidden; }
+    .metric-card:hover { transform:translateY(-2px); box-shadow:0 2px 4px rgba(0,0,0,0.05),0 8px 20px rgba(0,0,0,0.07); }
+    .metric-card::after { content:''; position:absolute; top:0; left:0; right:0; height:3px; border-radius:14px 14px 0 0; }
+    .mc-indigo::after { background:linear-gradient(90deg,#6366f1,#8b5cf6); }
+    .mc-green::after  { background:linear-gradient(90deg,#10b981,#34d399); }
+    .mc-red::after    { background:linear-gradient(90deg,#f87171,#ef4444); }
+    .mc-blue::after   { background:linear-gradient(90deg,#60a5fa,#3b82f6); }
+    .mc-amber::after  { background:linear-gradient(90deg,#fbbf24,#f59e0b); }
+    .mc-violet::after { background:linear-gradient(90deg,#a78bfa,#7c3aed); }
+
+    /* Section label */
+    .section-label { font-size:10px; font-weight:700; letter-spacing:0.11em; text-transform:uppercase; color:#94a3b8; margin-bottom:14px; display:flex; align-items:center; gap:6px; }
+    .section-label::before { content:''; display:inline-block; width:12px; height:2px; border-radius:1px; background:currentColor; opacity:0.6; }
+
+    /* Delta badge */
+    .delta-up   { color:#059669; font-size:12px; font-weight:700; background:#d1fae5; padding:2px 7px; border-radius:6px; display:inline-flex; align-items:center; gap:2px; }
+    .delta-down { color:#dc2626; font-size:12px; font-weight:700; background:#fee2e2; padding:2px 7px; border-radius:6px; display:inline-flex; align-items:center; gap:2px; }
+    .delta-flat { color:#64748b; font-size:12px; font-weight:700; background:#f1f5f9; padding:2px 7px; border-radius:6px; }
+
+    /* Period toggle */
+    .period-btn { padding:5px 14px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer; border:1.5px solid #e5e7eb; background:white; color:#64748b; transition:all 0.15s; }
+    .period-btn.active { background:#4f46e5; color:white; border-color:#4f46e5; box-shadow:0 2px 8px rgba(79,70,229,0.3); }
+
+    /* Health score */
+    .health-ring { position:relative; display:inline-flex; align-items:center; justify-content:center; }
+
+    /* Insight cards */
+    .insight-win   { background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:10px 14px; display:flex; gap:10px; align-items:flex-start; }
+    .insight-watch { background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:10px 14px; display:flex; gap:10px; align-items:flex-start; }
+
+    /* Cohort table */
+    .cohort-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+    .cohort-table th { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:#94a3b8; padding:6px 10px; text-align:left; border-bottom:1.5px solid #f1f5f9; }
+    .cohort-table td { padding:8px 10px; border-bottom:1px solid #f8fafc; color:#374151; }
+    .cohort-table tr:last-child td { border-bottom:none; }
+
+    /* Benchmark bar */
+    .bench-bar { height:6px; border-radius:3px; background:#f1f5f9; overflow:hidden; }
+    .bench-fill { height:100%; border-radius:3px; transition:width 0.6s ease; }
+
+    /* Unit econ cards */
+    .ue-card { background:#f8fafc; border-radius:12px; padding:16px; border:1px solid #f1f5f9; }
+
+    .divider { border:none; border-top:1px solid #f1f5f9; margin:16px 0; }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div style="background:linear-gradient(135deg,#064e3b 0%,#065f46 30%,#047857 60%,#0d9488 100%);position:relative;overflow:hidden;">
+  <div style="position:absolute;top:-60px;right:-40px;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,0.06);pointer-events:none;"></div>
+  <div style="position:absolute;bottom:-80px;right:160px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,0.04);pointer-events:none;"></div>
+  <svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0.12;" aria-hidden="true">
+    <defs><pattern id="dots" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.5" fill="white"/></pattern></defs>
+    <rect width="100%" height="100%" fill="url(#dots)"/>
+  </svg>
+  <div class="max-w-5xl mx-auto px-6 py-10" style="position:relative;">
+    <div class="flex items-center justify-between flex-wrap gap-4">
+      <div class="flex items-center gap-4">
+        <div style="width:52px;height:52px;background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.25);border-radius:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="12" width="4" height="8" rx="1" fill="white" opacity="0.7"/>
+            <rect x="10" y="7" width="4" height="13" rx="1" fill="white" opacity="0.85"/>
+            <rect x="17" y="3" width="4" height="17" rx="1" fill="white"/>
+            <path d="M5 9l5-4 5 3 5-5" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+            <h1 style="font-size:22px;font-weight:800;color:white;letter-spacing:-0.02em;line-height:1;">Product Metrics Dashboard</h1>
+            <span style="font-size:10px;font-weight:700;background:rgba(255,255,255,0.18);border:1px solid rgba(255,255,255,0.25);color:white;padding:2px 8px;border-radius:999px;letter-spacing:0.05em;">SAMPLE DATA</span>
+          </div>
+          <p style="color:rgba(167,243,208,0.9);font-size:13px;">Key product metrics for a growing SaaS — Jan–Dec 2024</p>
+        </div>
+      </div>
+      <!-- Period selector -->
+      <div style="display:flex;gap:6px;background:rgba(0,0,0,0.2);padding:5px;border-radius:10px;">
+        <button class="period-btn active" onclick="setPeriod(3)"  id="p3">3M</button>
+        <button class="period-btn"        onclick="setPeriod(6)"  id="p6">6M</button>
+        <button class="period-btn"        onclick="setPeriod(12)" id="p12">12M</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB NAV -->
+<div class="max-w-5xl mx-auto px-6 mt-6">
+  <div style="display:flex;gap:6px;background:white;padding:6px;border-radius:16px;box-shadow:0 1px 3px rgba(0,0,0,0.06),0 4px 12px rgba(0,0,0,0.04);border:1px solid rgba(15,23,42,0.06);">
+    <button class="tab-btn active flex-1 py-2.5 px-3 rounded-xl" onclick="switchTab(1)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      Overview
+    </button>
+    <button class="tab-btn flex-1 py-2.5 px-3 rounded-xl" onclick="switchTab(2)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+      Growth
+    </button>
+    <button class="tab-btn flex-1 py-2.5 px-3 rounded-xl" onclick="switchTab(3)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      Retention
+    </button>
+    <button class="tab-btn flex-1 py-2.5 px-3 rounded-xl" onclick="switchTab(4)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+      Revenue
+    </button>
+  </div>
+</div>
+
+<!-- CONTENT -->
+<div class="max-w-5xl mx-auto px-6 py-6 space-y-6">
+
+  <!-- ══ TAB 1: OVERVIEW ══ -->
+  <div id="tab-1" class="tab-pane active">
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+
+      <!-- Health Score -->
+      <div class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:180px;">
+        <div class="section-label" style="justify-content:center;">Product Health</div>
+        <div style="position:relative;width:120px;height:120px;margin:0 auto 10px;">
+          <svg width="120" height="120" viewBox="0 0 120 120" style="transform:rotate(-90deg)">
+            <circle cx="60" cy="60" r="50" fill="none" stroke="#f1f5f9" stroke-width="10"/>
+            <circle cx="60" cy="60" r="50" fill="none" stroke-width="10" stroke-linecap="round"
+              id="health-ring" stroke="#10b981"
+              stroke-dasharray="314" stroke-dashoffset="314"/>
+          </svg>
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+            <div style="font-size:28px;font-weight:800;color:#111827;" id="health-score">—</div>
+            <div style="font-size:10px;font-weight:700;color:#94a3b8;letter-spacing:0.05em;">/100</div>
+          </div>
+        </div>
+        <div style="font-size:14px;font-weight:700;" id="health-label">—</div>
+        <div style="font-size:11.5px;color:#94a3b8;margin-top:4px;" id="health-sub">Calculating…</div>
+      </div>
+
+      <!-- 6 KPI Cards -->
+      <div class="lg:col-span-3 grid grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="metric-card mc-indigo" id="mc-mau"></div>
+        <div class="metric-card mc-green"  id="mc-mrr"></div>
+        <div class="metric-card mc-red"    id="mc-churn"></div>
+        <div class="metric-card mc-blue"   id="mc-nps"></div>
+        <div class="metric-card mc-amber"  id="mc-ltvcac"></div>
+        <div class="metric-card mc-violet" id="mc-stick"></div>
+      </div>
+    </div>
+
+    <!-- Insights -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card">
+        <div class="section-label">Wins this period</div>
+        <div id="insights-wins" class="space-y-2"></div>
+      </div>
+      <div class="card">
+        <div class="section-label">Watch closely</div>
+        <div id="insights-watch" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <!-- Quick stats row -->
+    <div class="card">
+      <div class="section-label">Period Summary</div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="summary-stats"></div>
+    </div>
+  </div>
+
+  <!-- ══ TAB 2: GROWTH ══ -->
+  <div id="tab-2" class="tab-pane">
+    <div class="grid grid-cols-1 gap-6">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+          <div>
+            <div class="section-label" style="margin-bottom:4px;">Monthly Active Users</div>
+            <div style="font-size:24px;font-weight:800;color:#111827;letter-spacing:-0.02em;" id="g-mau-val">—</div>
+            <div style="font-size:12px;color:#94a3b8;margin-top:2px;" id="g-mau-sub">—</div>
+          </div>
+          <div id="g-mau-delta"></div>
+        </div>
+        <div style="height:260px;position:relative;"><canvas id="chart-mau"></canvas></div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+            <div>
+              <div class="section-label" style="margin-bottom:4px;">New Users per Month</div>
+              <div style="font-size:20px;font-weight:800;color:#111827;" id="g-new-val">—</div>
+            </div>
+            <div id="g-new-delta"></div>
+          </div>
+          <div style="height:200px;position:relative;"><canvas id="chart-new"></canvas></div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+            <div>
+              <div class="section-label" style="margin-bottom:4px;">Stickiness (DAU/MAU)</div>
+              <div style="font-size:20px;font-weight:800;color:#111827;" id="g-stick-val">—</div>
+              <div style="font-size:11.5px;color:#94a3b8;margin-top:2px;">Target: &gt;20% · Best-in-class: &gt;50%</div>
+            </div>
+          </div>
+          <div style="height:200px;position:relative;"><canvas id="chart-stick"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ TAB 3: RETENTION ══ -->
+  <div id="tab-3" class="tab-pane">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <div class="lg:col-span-2 card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+          <div>
+            <div class="section-label" style="margin-bottom:4px;">Monthly Churn Rate</div>
+            <div style="font-size:24px;font-weight:800;color:#111827;" id="r-churn-val">—</div>
+            <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Lower is better — target &lt;3%</div>
+          </div>
+          <div id="r-churn-delta"></div>
+        </div>
+        <div style="height:240px;position:relative;"><canvas id="chart-churn"></canvas></div>
+      </div>
+
+      <div class="space-y-4">
+        <div class="card">
+          <div class="section-label">Cohort Retention</div>
+          <p style="font-size:12px;color:#94a3b8;margin-bottom:12px;line-height:1.5;">% of users still active after N days (latest cohort)</p>
+          <table class="cohort-table">
+            <thead><tr><th>Day</th><th>Retained</th><th>Benchmark</th></tr></thead>
+            <tbody id="cohort-tbody"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="section-label">Churn Economics</div>
+          <div id="churn-economics" class="space-y-3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ TAB 4: REVENUE ══ -->
+  <div id="tab-4" class="tab-pane">
+    <div class="grid grid-cols-1 gap-6">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+          <div>
+            <div class="section-label" style="margin-bottom:4px;">Monthly Recurring Revenue</div>
+            <div style="font-size:24px;font-weight:800;color:#111827;" id="rev-mrr-val">—</div>
+            <div style="font-size:12px;color:#94a3b8;margin-top:2px;" id="rev-mrr-arr">—</div>
+          </div>
+          <div id="rev-mrr-delta"></div>
+        </div>
+        <div style="height:240px;position:relative;"><canvas id="chart-mrr"></canvas></div>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="unit-econ"></div>
+
+      <div class="card">
+        <div class="section-label">LTV : CAC Ratio over Time</div>
+        <div style="font-size:12px;color:#6b7280;margin-bottom:12px;">LTV:CAC above 3× is considered healthy. Below 1× means you're spending more to acquire customers than they're worth.</div>
+        <div style="height:200px;position:relative;"><canvas id="chart-ltvcac"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- FOOTER -->
+<div class="max-w-5xl mx-auto px-6 pb-12">
+  <div style="text-align:center;border-top:1px solid #e5e7eb;padding-top:24px;">
+    <p style="font-size:12px;color:#9ca3af;">All figures are illustrative sample data for a growing B2B SaaS · LTV = ARPU ÷ Churn Rate · Stickiness = DAU ÷ MAU</p>
+    <p style="font-size:11px;color:#d1d5db;margin-top:6px;">Open source &nbsp;·&nbsp; PM portfolio tool</p>
+  </div>
+</div>
+
+<script>
+// ── DATA ────────────────────────────────────────────────────────
+
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+const RAW = {
+  mau:        [4200,  4800,  5100,  5600,  6200,  7100,  7800,  8200,  8900,  9400,  10200, 11000],
+  dau:        [1050,  1200,  1280,  1400,  1550,  1780,  1950,  2050,  2230,  2350,  2550,  2750],
+  newUsers:   [380,   420,   460,   510,   580,   670,   720,   680,   750,   820,   890,   960],
+  churnRate:  [4.2,   3.9,   3.8,   3.6,   3.4,   3.2,   3.0,   2.9,   2.8,   2.7,   2.6,   2.5],
+  mrr:        [28000, 32000, 34500, 38000, 43000, 49000, 54000, 57000, 62000, 66000, 72000, 78000],
+  nps:        [32,    35,    34,    38,    42,    44,    46,    47,    49,    52,    54,    56],
+  cac:        [85,    82,    80,    78,    75,    72,    70,    68,    66,    64,    62,    60],
+  activation: [52,    54,    56,    58,    61,    63,    65,    66,    68,    70,    72,    74],
+};
+
+// Cohort retention (static realistic data for latest cohort)
+const COHORT = [
+  { day:'Day 1',  pct:68, bench:60 },
+  { day:'Day 7',  pct:42, bench:35 },
+  { day:'Day 14', pct:31, bench:25 },
+  { day:'Day 30', pct:22, bench:18 },
+  { day:'Day 90', pct:14, bench:10 },
+];
+
+let period = 3; // default 3M
+let charts  = {};
+
+// ── DERIVED METRICS ─────────────────────────────────────────────
+
+function arpu(i)    { return RAW.mrr[i] / RAW.mau[i]; }
+function ltv(i)     { return arpu(i) / (RAW.churnRate[i] / 100); }
+function ltvCac(i)  { return ltv(i) / RAW.cac[i]; }
+function sticky(i)  { return (RAW.dau[i] / RAW.mau[i]) * 100; }
+function momPct(arr, i) { return i > 0 ? ((arr[i] - arr[i-1]) / arr[i-1]) * 100 : 0; }
+function periodPct(arr)  {
+  const last = arr.length - 1;
+  const start = Math.max(0, last - period);
+  return ((arr[last] - arr[start]) / arr[start]) * 100;
+}
+
+function sliced(arr) {
+  return arr.slice(Math.max(0, arr.length - period));
+}
+function slicedMonths() {
+  return MONTHS.slice(Math.max(0, MONTHS.length - period));
+}
+
+// ── FORMATTERS ──────────────────────────────────────────────────
+
+function fmtNum(n)  { return Math.round(n).toLocaleString('en-GB'); }
+function fmtMoney(n){ return n >= 1000 ? '£'+fmtNum(n/1000)+'K' : '£'+fmtNum(n); }
+function fmtPct(n,dp=1){ return n.toFixed(dp)+'%'; }
+function sign(n)    { return n > 0 ? '+' : ''; }
+
+function deltaBadge(pct, invert=false) {
+  const good = invert ? pct < 0 : pct > 0;
+  const cls  = Math.abs(pct) < 0.5 ? 'delta-flat' : good ? 'delta-up' : 'delta-down';
+  const arrow = pct > 0.5 ? '▲' : pct < -0.5 ? '▼' : '→';
+  return `<span class="${cls}">${arrow} ${Math.abs(pct).toFixed(1)}%</span>`;
+}
+
+// ── SPARKLINE SVG ────────────────────────────────────────────────
+
+function sparkline(data, color='#6366f1', w=80, h=32) {
+  if (data.length < 2) return '';
+  const min = Math.min(...data), max = Math.max(...data);
+  const range = max - min || 1;
+  const pts = data.map((v, i) => {
+    const x = (i / (data.length - 1)) * w;
+    const y = h - ((v - min) / range) * (h - 4) - 2;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' L');
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="overflow:visible;">
+    <path d="M${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${parseFloat(pts.split(' L').at(-1).split(',')[0])}" cy="${parseFloat(pts.split(' L').at(-1).split(',')[1])}" r="3" fill="${color}"/>
+  </svg>`;
+}
+
+// ── HEALTH SCORE ─────────────────────────────────────────────────
+
+function healthScore() {
+  const i = RAW.mau.length - 1;
+  let score = 0, checks = [];
+
+  const mg = momPct(RAW.mrr, i);
+  if (mg > 8)     { score += 20; checks.push({pass:true,  text:`MRR growing ${mg.toFixed(1)}% MoM`}); }
+  else if (mg > 3){ score += 12; checks.push({pass:true,  text:`MRR growing ${mg.toFixed(1)}% MoM`}); }
+  else            {              checks.push({pass:false, text:`MRR growth slow at ${mg.toFixed(1)}% MoM`}); }
+
+  const cr = RAW.churnRate[i];
+  if (cr < 2.5)   { score += 20; checks.push({pass:true,  text:`Churn ${cr}% — below 2.5% target`}); }
+  else if (cr < 4){ score += 12; checks.push({pass:true,  text:`Churn ${cr}% — manageable`}); }
+  else            {              checks.push({pass:false, text:`Churn ${cr}% — needs immediate action`}); }
+
+  const s = sticky(i);
+  if (s > 25)     { score += 20; checks.push({pass:true,  text:`${s.toFixed(0)}% stickiness — highly engaged users`}); }
+  else if (s > 15){ score += 12; checks.push({pass:true,  text:`${s.toFixed(0)}% stickiness — reasonable`}); }
+  else            {              checks.push({pass:false, text:`${s.toFixed(0)}% stickiness — engagement risk`}); }
+
+  const nps = RAW.nps[i];
+  if (nps > 50)   { score += 20; checks.push({pass:true,  text:`NPS ${nps} — excellent promoter base`}); }
+  else if (nps>30){ score += 12; checks.push({pass:true,  text:`NPS ${nps} — good`}); }
+  else            {              checks.push({pass:false, text:`NPS ${nps} — needs improvement`}); }
+
+  const lc = ltvCac(i);
+  if (lc > 3)     { score += 20; checks.push({pass:true,  text:`LTV:CAC ${lc.toFixed(1)}× — healthy unit economics`}); }
+  else if (lc > 2){ score += 10; checks.push({pass:true,  text:`LTV:CAC ${lc.toFixed(1)}× — approaching benchmark`}); }
+  else            {              checks.push({pass:false, text:`LTV:CAC ${lc.toFixed(1)}× — below 3× benchmark`}); }
+
+  return { score, checks };
+}
+
+// ── PERIOD TOGGLE ────────────────────────────────────────────────
+
+function setPeriod(p) {
+  period = p;
+  ['p3','p6','p12'].forEach(id => document.getElementById(id).classList.remove('active'));
+  document.getElementById('p'+p).classList.add('active');
+  renderAll();
+}
+
+// ── TAB SWITCHING ────────────────────────────────────────────────
+
+function switchTab(t) {
+  [1,2,3,4].forEach(i => {
+    document.getElementById('tab-'+i).classList.remove('active');
+    document.querySelectorAll('.tab-btn')[i-1].classList.remove('active');
+  });
+  document.getElementById('tab-'+t).classList.add('active');
+  document.querySelectorAll('.tab-btn')[t-1].classList.add('active');
+  requestAnimationFrame(renderCharts);
+}
+
+// ── RENDER OVERVIEW ──────────────────────────────────────────────
+
+function renderOverview() {
+  const i = RAW.mau.length - 1;
+
+  // Health ring
+  const { score, checks } = healthScore();
+  const circumf = 314;
+  const offset  = circumf - (score / 100) * circumf;
+  const ring    = document.getElementById('health-ring');
+  const col     = score >= 80 ? '#10b981' : score >= 60 ? '#f59e0b' : '#ef4444';
+  ring.setAttribute('stroke-dashoffset', offset.toFixed(0));
+  ring.setAttribute('stroke', col);
+  document.getElementById('health-score').textContent = score;
+  document.getElementById('health-score').style.color = col;
+  const label = score >= 80 ? 'Healthy' : score >= 60 ? 'Good' : score >= 40 ? 'Developing' : 'Needs Attention';
+  document.getElementById('health-label').textContent = label;
+  document.getElementById('health-label').style.color = col;
+  document.getElementById('health-sub').textContent = `${score}/100 across 5 signals`;
+
+  // KPI cards
+  const last  = i;
+  const prev  = last - 1;
+  const sdata = sliced;
+
+  function makeCard(id, label, val, formattedVal, arr, color, invert=false) {
+    const mom   = momPct(arr, last);
+    const spark = sparkline(sliced(arr), color);
+    document.getElementById(id).innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+        <div style="font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;">${label}</div>
+        ${deltaBadge(mom, invert)}
+      </div>
+      <div style="font-size:22px;font-weight:800;color:#111827;margin:8px 0 4px;letter-spacing:-0.02em;">${formattedVal}</div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;">
+        <div style="font-size:11px;color:#94a3b8;">vs last month</div>
+        ${spark}
+      </div>`;
+  }
+
+  makeCard('mc-mau',   'Monthly Active Users', RAW.mau[last], fmtNum(RAW.mau[last]),         RAW.mau,        '#6366f1');
+  makeCard('mc-mrr',   'MRR',                  RAW.mrr[last], fmtMoney(RAW.mrr[last]),        RAW.mrr,        '#10b981');
+  makeCard('mc-churn', 'Churn Rate',            RAW.churnRate[last], fmtPct(RAW.churnRate[last]), RAW.churnRate, '#ef4444', true);
+  makeCard('mc-nps',   'NPS Score',             RAW.nps[last], String(RAW.nps[last]),          RAW.nps,        '#3b82f6');
+  makeCard('mc-ltvcac','LTV : CAC',             ltvCac(last), ltvCac(last).toFixed(1)+'×',    RAW.mrr.map((_,k)=>ltvCac(k)), '#f59e0b');
+  makeCard('mc-stick', 'Stickiness',            sticky(last), fmtPct(sticky(last)),            RAW.mau.map((_,k)=>sticky(k)), '#8b5cf6');
+
+  // Insights
+  const wins  = checks.filter(c=>c.pass).slice(0,3);
+  const watch = checks.filter(c=>!c.pass);
+
+  // Add automatic period insights
+  const mrrChg  = periodPct(RAW.mrr);
+  const mauChg  = periodPct(RAW.mau);
+  const churnChg = RAW.churnRate[last] - RAW.churnRate[Math.max(0, last - period)];
+
+  if (mrrChg > 20) wins.push({ text:`MRR up ${mrrChg.toFixed(0)}% over the last ${period} months` });
+  if (mauChg > 20) wins.push({ text:`MAU up ${mauChg.toFixed(0)}% over the last ${period} months — strong user growth` });
+  if (churnChg < -0.5) wins.push({ text:`Churn reduced by ${Math.abs(churnChg).toFixed(1)}pp over ${period} months — retention improving` });
+
+  if (sticky(last) < 20) watch.push({ text:`Stickiness at ${sticky(last).toFixed(0)}% — aim for 20%+ with engagement features` });
+  if (RAW.activation[last] < 65) watch.push({ text:`Activation rate ${RAW.activation[last]}% — optimise onboarding to push past 70%` });
+
+  document.getElementById('insights-wins').innerHTML = wins.slice(0,4).map(w=>
+    `<div class="insight-win"><span style="font-size:15px;flex-shrink:0;">✅</span><span style="font-size:13px;color:#065f46;line-height:1.5;">${w.text}</span></div>`
+  ).join('') || '<div style="font-size:13px;color:#94a3b8;">No wins to report yet.</div>';
+
+  document.getElementById('insights-watch').innerHTML = watch.slice(0,4).map(w=>
+    `<div class="insight-watch"><span style="font-size:15px;flex-shrink:0;">⚠️</span><span style="font-size:13px;color:#78350f;line-height:1.5;">${w.text}</span></div>`
+  ).join('') || '<div class="insight-win"><span style="font-size:15px;">🎉</span><span style="font-size:13px;color:#065f46;">All signals look healthy!</span></div>';
+
+  // Period summary stats
+  const stats = [
+    { label:`MAU growth (${period}M)`,  val: sign(mauChg)+mauChg.toFixed(1)+'%',  col: mauChg > 0 ? '#059669':'#dc2626' },
+    { label:`MRR growth (${period}M)`,  val: sign(mrrChg)+mrrChg.toFixed(1)+'%',  col: mrrChg > 0 ? '#059669':'#dc2626' },
+    { label:'Avg churn (period)',        val: fmtPct(sliced(RAW.churnRate).reduce((a,b)=>a+b)/sliced(RAW.churnRate).length), col:'#374151' },
+    { label:'New users total',           val: fmtNum(sliced(RAW.newUsers).reduce((a,b)=>a+b)), col:'#374151' },
+  ];
+  document.getElementById('summary-stats').innerHTML = stats.map(s=>
+    `<div style="text-align:center;padding:12px;background:#f8fafc;border-radius:10px;border:1px solid #f1f5f9;">
+      <div style="font-size:20px;font-weight:800;color:${s.col};letter-spacing:-0.02em;">${s.val}</div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:4px;font-weight:500;">${s.label}</div>
+    </div>`
+  ).join('');
+}
+
+// ── RENDER CHARTS ────────────────────────────────────────────────
+
+const CHART_DEFAULTS = {
+  responsive: true, maintainAspectRatio: false,
+  plugins: {
+    legend: { display: false },
+    tooltip: { backgroundColor:'#0f172a', titleFont:{family:'Inter',size:12,weight:'700'}, bodyFont:{family:'Inter',size:12}, padding:10 },
+  },
+};
+
+function destroyChart(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+function mkLine(id, labels, datasets, opts={}) {
+  destroyChart(id);
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx.getContext('2d'), {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      ...CHART_DEFAULTS, ...opts,
+      scales: {
+        x: { grid:{color:'#f8fafc'}, ticks:{font:{family:'Inter',size:11},color:'#94a3b8'} },
+        y: { grid:{color:'#f1f5f9'}, ticks:{font:{family:'Inter',size:11},color:'#94a3b8'}, beginAtZero:false, ...(opts.yScale||{}) },
+      }
+    }
+  });
+}
+
+function mkBar(id, labels, datasets, opts={}) {
+  destroyChart(id);
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx.getContext('2d'), {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      ...CHART_DEFAULTS, ...opts,
+      scales: {
+        x: { grid:{display:false}, ticks:{font:{family:'Inter',size:11},color:'#94a3b8'} },
+        y: { grid:{color:'#f1f5f9'}, ticks:{font:{family:'Inter',size:11},color:'#94a3b8'}, beginAtZero:true },
+      }
+    }
+  });
+}
+
+function renderCharts() {
+  const months = slicedMonths();
+  const last   = RAW.mau.length - 1;
+
+  // ── GROWTH TAB ──
+  const mauData = sliced(RAW.mau);
+  document.getElementById('g-mau-val').textContent = fmtNum(RAW.mau[last]);
+  document.getElementById('g-mau-sub').textContent = `${fmtNum(sliced(RAW.newUsers).reduce((a,b)=>a+b))} new users added in last ${period} months`;
+  document.getElementById('g-mau-delta').innerHTML = deltaBadge(momPct(RAW.mau, last));
+
+  mkLine('chart-mau', months, [{
+    data: mauData, borderColor:'#6366f1', backgroundColor:'rgba(99,102,241,0.07)',
+    borderWidth:2.5, fill:true, tension:0.3, pointRadius:4, pointBackgroundColor:'#6366f1',
+    pointBorderColor:'white', pointBorderWidth:2,
+  }]);
+
+  const newData = sliced(RAW.newUsers);
+  document.getElementById('g-new-val').textContent = fmtNum(RAW.newUsers[last]);
+  document.getElementById('g-new-delta').innerHTML = deltaBadge(momPct(RAW.newUsers, last));
+
+  mkBar('chart-new', months, [{
+    data: newData, backgroundColor:'rgba(16,185,129,0.7)', borderColor:'#10b981',
+    borderWidth:2, borderRadius:6, borderSkipped:false,
+  }]);
+
+  const stickData = sliced(RAW.mau.map((_,i) => sticky(i)));
+  document.getElementById('g-stick-val').textContent = fmtPct(sticky(last));
+
+  mkLine('chart-stick', months, [{
+    data: stickData, borderColor:'#8b5cf6', backgroundColor:'rgba(139,92,246,0.07)',
+    borderWidth:2.5, fill:true, tension:0.3, pointRadius:4, pointBackgroundColor:'#8b5cf6',
+    pointBorderColor:'white', pointBorderWidth:2,
+  }], { yScale:{ ticks:{ callback: v=>v+'%' } } });
+
+  // ── RETENTION TAB ──
+  const churnData = sliced(RAW.churnRate);
+  document.getElementById('r-churn-val').textContent = fmtPct(RAW.churnRate[last]);
+  document.getElementById('r-churn-delta').innerHTML = deltaBadge(momPct(RAW.churnRate, last), true);
+
+  mkLine('chart-churn', months, [{
+    data: churnData, borderColor:'#ef4444', backgroundColor:'rgba(239,68,68,0.06)',
+    borderWidth:2.5, fill:true, tension:0.3, pointRadius:4, pointBackgroundColor:'#ef4444',
+    pointBorderColor:'white', pointBorderWidth:2,
+  }], { yScale:{ ticks:{ callback: v=>v+'%' }, min: 0 } });
+
+  // Cohort table
+  document.getElementById('cohort-tbody').innerHTML = COHORT.map(r => {
+    const aboveBench = r.pct > r.bench;
+    return `<tr>
+      <td style="font-weight:600;">${r.day}</td>
+      <td style="font-weight:700;color:${aboveBench?'#059669':'#dc2626'};">${r.pct}%</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div class="bench-bar" style="width:80px;"><div class="bench-fill" style="width:${r.bench}%;background:#cbd5e1;"></div></div>
+          <span style="font-size:11.5px;color:#94a3b8;">${r.bench}%</span>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  // Churn economics
+  const ar   = arpu(last), lv = ltv(last);
+  document.getElementById('churn-economics').innerHTML = `
+    <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f8fafc;">
+      <span style="font-size:12.5px;color:#6b7280;">Current churn</span>
+      <span style="font-size:12.5px;font-weight:700;color:#ef4444;">${RAW.churnRate[last]}%</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f8fafc;">
+      <span style="font-size:12.5px;color:#6b7280;">Avg ARPU</span>
+      <span style="font-size:12.5px;font-weight:700;color:#111827;">£${ar.toFixed(2)}</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f8fafc;">
+      <span style="font-size:12.5px;color:#6b7280;">Implied LTV</span>
+      <span style="font-size:12.5px;font-weight:700;color:#111827;">£${fmtNum(lv)}</span>
+    </div>
+    <div style="background:#f0fdf4;border-radius:8px;padding:10px 12px;margin-top:8px;border:1px solid #bbf7d0;">
+      <div style="font-size:11.5px;color:#065f46;line-height:1.5;">💡 Reducing churn to <strong>${(RAW.churnRate[last]-0.5).toFixed(1)}%</strong> would lift LTV to <strong>£${fmtNum(ar / ((RAW.churnRate[last]-0.5)/100))}</strong> — a <strong>+${(((ar/((RAW.churnRate[last]-0.5)/100))-lv)/lv*100).toFixed(0)}%</strong> increase.</div>
+    </div>`;
+
+  // ── REVENUE TAB ──
+  const mrrData = sliced(RAW.mrr);
+  const mrrMom  = momPct(RAW.mrr, last);
+  document.getElementById('rev-mrr-val').textContent = fmtMoney(RAW.mrr[last]);
+  document.getElementById('rev-mrr-arr').textContent = `ARR: ${fmtMoney(RAW.mrr[last]*12)} · ${sign(mrrMom)}${mrrMom.toFixed(1)}% MoM`;
+  document.getElementById('rev-mrr-delta').innerHTML = deltaBadge(mrrMom);
+
+  mkLine('chart-mrr', months, [{
+    data: mrrData, borderColor:'#10b981', backgroundColor:'rgba(16,185,129,0.07)',
+    borderWidth:2.5, fill:true, tension:0.3, pointRadius:4, pointBackgroundColor:'#10b981',
+    pointBorderColor:'white', pointBorderWidth:2,
+  }], { yScale:{ ticks:{ callback: v => v>=1000?'£'+(v/1000).toFixed(0)+'K':'£'+v } } });
+
+  // Unit economics
+  const ue = [
+    { label:'ARPU',    val:'£'+arpu(last).toFixed(2),      sub:'per user/month', col:'#6366f1' },
+    { label:'LTV',     val:'£'+fmtNum(ltv(last)),           sub:'avg lifetime value', col:'#10b981' },
+    { label:'CAC',     val:'£'+RAW.cac[last],               sub:'acquisition cost', col:'#f59e0b' },
+    { label:'LTV:CAC', val:ltvCac(last).toFixed(1)+'×',    sub: ltvCac(last)>=3?'✅ Above 3× benchmark':'⚠️ Below 3× benchmark', col: ltvCac(last)>=3?'#059669':'#dc2626' },
+  ];
+  document.getElementById('unit-econ').innerHTML = ue.map(u =>
+    `<div class="ue-card">
+      <div style="font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;margin-bottom:8px;">${u.label}</div>
+      <div style="font-size:24px;font-weight:800;color:${u.col};letter-spacing:-0.02em;line-height:1;">${u.val}</div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:6px;">${u.sub}</div>
+    </div>`
+  ).join('');
+
+  const lvcData = sliced(RAW.mau.map((_,i)=>ltvCac(i)));
+  mkLine('chart-ltvcac', months, [
+    {
+      data: lvcData, borderColor:'#f59e0b', backgroundColor:'rgba(245,158,11,0.07)',
+      borderWidth:2.5, fill:true, tension:0.3, pointRadius:4, pointBackgroundColor:'#f59e0b',
+      pointBorderColor:'white', pointBorderWidth:2,
+    },
+    {
+      // 3× benchmark line
+      data: Array(months.length).fill(3), borderColor:'rgba(16,185,129,0.5)',
+      borderWidth:1.5, borderDash:[5,4], fill:false, pointRadius:0, tension:0,
+    }
+  ], { yScale:{ ticks:{ callback: v=>v+'×' }, min:0 } });
+}
+
+// ── RENDER ALL ───────────────────────────────────────────────────
+
+function renderAll() {
+  renderOverview();
+  renderCharts();
+}
+
+// ── INIT ─────────────────────────────────────────────────────────
+renderAll();
+</script>
+</body>
+</html>
